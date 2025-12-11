@@ -1,0 +1,487 @@
+// ==========================================
+// LABCARE OPEN - Prisma Schema
+// Laboratory Information System
+// ==========================================
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+
+// ==========================================
+// 1. AUTHENTICATION & USERS
+// ==========================================
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  password  String   // Hashed with bcrypt
+  firstName String
+  lastName  String
+  role      Role     @default(TECHNICIAN)
+  isActive  Boolean  @default(true)
+  phone     String?
+  lastLogin DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  analyzesPerformed  Analysis[]          @relation("TechnicianAnalyzes")
+  resultsEntered     Result[]            @relation("TechnicianResults")
+  resultsValidated   Result[]            @relation("ValidatorResults")
+  qualityControls    QualityControl[]
+  stockMovements     StockMovement[]
+  auditLogs          AuditLog[]
+
+  @@index([email])
+  @@map("users")
+}
+
+enum Role {
+  ADMIN              // Full system access
+  LAB_MANAGER        // All lab operations
+  VALIDATOR          // Can validate results
+  TECHNICIAN         // Can enter results
+  RECEPTIONIST       // Patient registration only
+}
+
+// ==========================================
+// 2. PATIENTS
+// ==========================================
+
+model Patient {
+  id            Int       @id @default(autoincrement())
+  fileNumber    String    @unique  // Patient file/record number
+  firstName     String
+  lastName      String
+  birthDate     DateTime?
+  age           Int?
+  gender        Gender
+  phone         String?
+  emergencyPhone String?
+  address       String?   @db.Text
+  city          String?
+  email         String?
+  
+  isActive      Boolean   @default(true)
+  notes         String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  analyzes      Analysis[]
+
+  @@index([lastName, firstName])
+  @@index([fileNumber])
+  @@map("patients")
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+// ==========================================
+// 3. TEST CATALOG
+// ==========================================
+
+model TestCatalog {
+  id              Int       @id @default(autoincrement())
+  code            String    @unique  // e.g., "CBC", "GLU", "CREA"
+  name            String
+  nameAr          String?
+  nameFr          String?
+  category        TestCategory
+  unit            String?
+  
+  // Reference ranges
+  minMale         Decimal?  @db.Decimal(10, 3)
+  maxMale         Decimal?  @db.Decimal(10, 3)
+  minFemale       Decimal?  @db.Decimal(10, 3)
+  maxFemale       Decimal?  @db.Decimal(10, 3)
+  minChild        Decimal?  @db.Decimal(10, 3)
+  maxChild        Decimal?  @db.Decimal(10, 3)
+  
+  // Pricing
+  price           Decimal?  @db.Decimal(10, 2)
+  
+  // Technical info
+  method          String?   // Analysis method
+  device          String?   // Device/instrument used
+  turnaroundTime  Int?      // Minutes
+  
+  isActive        Boolean   @default(true)
+  requiresQC      Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  results         Result[]
+  qualityControls QualityControl[]
+  controlLots     ControlLot[]
+
+  @@index([code])
+  @@index([category])
+  @@map("test_catalog")
+}
+
+enum TestCategory {
+  HEMATOLOGY       // CBC, ESR, PT, APTT
+  BIOCHEMISTRY     // Glucose, Urea, Creatinine
+  IMMUNOLOGY       // CRP, ASO, RF
+  MICROBIOLOGY     // Urine culture, Stool culture
+  SEROLOGY         // HIV, HBsAg, HCV
+  HORMONES         // TSH, T3, T4
+  PARASITOLOGY     // Stool, Blood
+  OTHER
+}
+
+// ==========================================
+// 4. ANALYSES (Orders/Prescriptions)
+// ==========================================
+
+model Analysis {
+  id              Int            @id @default(autoincrement())
+  orderNumber     String         @unique  // AUTO: ORD-2024-00001
+  
+  patientId       Int
+  technicianId    Int?
+  
+  receivedDate    DateTime       @default(now())
+  collectionDate  DateTime?      // Sample collection date
+  performedDate   DateTime?      // Analysis performed date
+  validatedDate   DateTime?      // Validation date
+  
+  status          AnalysisStatus @default(PENDING)
+  isUrgent        Boolean        @default(false)
+  
+  prescribingDoctor String?
+  referringDept   String?        // Referring department
+  
+  notes           String?        @db.Text
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  // Relations
+  patient         Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  technician      User?          @relation("TechnicianAnalyzes", fields: [technicianId], references: [id])
+  results         Result[]
+
+  @@index([orderNumber])
+  @@index([patientId])
+  @@index([receivedDate])
+  @@index([status])
+  @@map("analyses")
+}
+
+enum AnalysisStatus {
+  PENDING          // Received, not started
+  IN_PROGRESS      // Analysis in progress
+  COMPLETED        // Results entered
+  VALIDATED        // Validated by supervisor
+  DELIVERED        // Delivered to patient
+  CANCELLED        // Cancelled
+}
+
+// ==========================================
+// 5. RESULTS
+// ==========================================
+
+model Result {
+  id              Int                  @id @default(autoincrement())
+  analysisId      Int
+  testId          Int
+  
+  value           String?              // Can be numeric or text
+  numericValue    Decimal?             @db.Decimal(10, 3)
+  unit            String?
+  
+  referenceMin    Decimal?             @db.Decimal(10, 3)
+  referenceMax    Decimal?             @db.Decimal(10, 3)
+  
+  interpretation  ResultInterpretation @default(NORMAL)
+  
+  technicianId    Int?                 // Who entered
+  validatorId     Int?                 // Who validated
+  
+  enteredAt       DateTime             @default(now())
+  validatedAt     DateTime?
+  
+  comment         String?              @db.Text
+  
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  // Relations
+  analysis        Analysis             @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  test            TestCatalog          @relation(fields: [testId], references: [id])
+  technician      User?                @relation("TechnicianResults", fields: [technicianId], references: [id])
+  validator       User?                @relation("ValidatorResults", fields: [validatorId], references: [id])
+
+  @@index([analysisId])
+  @@index([testId])
+  @@map("results")
+}
+
+enum ResultInterpretation {
+  NORMAL           // Within normal range
+  LOW              // Below normal
+  HIGH             // Above normal
+  CRITICAL_LOW     // Critically low
+  CRITICAL_HIGH    // Critically high
+  INDETERMINATE    // Cannot be interpreted
+}
+
+// ==========================================
+// 6. QUALITY CONTROL
+// ==========================================
+
+model ControlLot {
+  id              Int       @id @default(autoincrement())
+  lotNumber       String    @unique
+  testId          Int
+  level           ControlLevel
+  
+  targetValue     Decimal   @db.Decimal(10, 3)
+  standardDev     Decimal   @db.Decimal(10, 3)
+  
+  openedDate      DateTime  @default(now())
+  expiryDate      DateTime
+  
+  isActive        Boolean   @default(true)
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  test            TestCatalog         @relation(fields: [testId], references: [id])
+  qualityControls QualityControl[]
+
+  @@index([lotNumber])
+  @@index([testId])
+  @@map("control_lots")
+}
+
+enum ControlLevel {
+  LEVEL_1          // Low
+  LEVEL_2          // Normal
+  LEVEL_3          // High
+}
+
+model QualityControl {
+  id              Int       @id @default(autoincrement())
+  
+  controlLotId    Int
+  testId          Int
+  userId          Int
+  
+  qcDate          DateTime  @default(now())
+  measuredValue   Decimal   @db.Decimal(10, 3)
+  
+  // Calculated fields
+  zScore          Decimal?  @db.Decimal(10, 3)
+  bias            Decimal?  @db.Decimal(10, 3)
+  cv              Decimal?  @db.Decimal(10, 3)  // Coefficient of variation
+  
+  // Westgard rules
+  status          QCStatus  @default(ACCEPTED)
+  violatedRule    String?   // e.g., "1-3s", "2-2s", "R-4s"
+  
+  actionTaken     String?   @db.Text
+  comment         String?   @db.Text
+  
+  createdAt       DateTime  @default(now())
+
+  // Relations
+  controlLot      ControlLot    @relation(fields: [controlLotId], references: [id])
+  test            TestCatalog   @relation(fields: [testId], references: [id])
+  user            User          @relation(fields: [userId], references: [id])
+
+  @@index([qcDate])
+  @@index([testId])
+  @@index([controlLotId])
+  @@map("quality_controls")
+}
+
+enum QCStatus {
+  ACCEPTED         // Value acceptable
+  WARNING          // Warning (1 rule violated)
+  REJECTED         // Rejected (2+ rules violated)
+  INVESTIGATING    // Under investigation
+}
+
+// ==========================================
+// 7. INVENTORY - REAGENTS
+// ==========================================
+
+model Reagent {
+  id              Int       @id @default(autoincrement())
+  code            String    @unique
+  name            String
+  reference       String?
+  supplier        String?
+  
+  lotNumber       String?
+  expiryDate      DateTime?
+  
+  currentStock    Int       @default(0)
+  minimumStock    Int       @default(0)
+  maximumStock    Int?
+  unit            StockUnit
+  
+  unitPrice       Decimal?  @db.Decimal(10, 2)
+  
+  location        String?   // Storage location in lab
+  
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  movements       StockMovement[]
+
+  @@index([code])
+  @@index([expiryDate])
+  @@map("reagents")
+}
+
+model Consumable {
+  id              Int       @id @default(autoincrement())
+  code            String    @unique
+  name            String
+  category        ConsumableCategory
+  
+  currentStock    Int       @default(0)
+  minimumStock    Int       @default(0)
+  unit            StockUnit
+  
+  unitPrice       Decimal?  @db.Decimal(10, 2)
+  
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  movements       StockMovement[]
+
+  @@index([code])
+  @@map("consumables")
+}
+
+enum StockUnit {
+  PIECE
+  BOX
+  BOTTLE
+  LITER
+  ML
+  KG
+  GRAM
+  TEST
+}
+
+enum ConsumableCategory {
+  TUBES
+  NEEDLES
+  GLOVES
+  DISINFECTANT
+  STATIONERY
+  OTHER
+}
+
+model StockMovement {
+  id              Int             @id @default(autoincrement())
+  
+  itemType        ItemType
+  reagentId       Int?
+  consumableId    Int?
+  
+  movementType    MovementType
+  quantity        Int
+  stockAfter      Int             // Stock after movement
+  
+  movementDate    DateTime        @default(now())
+  userId          Int?
+  
+  reason          String?
+  invoiceNumber   String?         // For receipts
+  comment         String?         @db.Text
+  
+  createdAt       DateTime        @default(now())
+
+  // Relations
+  reagent         Reagent?        @relation(fields: [reagentId], references: [id])
+  consumable      Consumable?     @relation(fields: [consumableId], references: [id])
+  user            User?           @relation(fields: [userId], references: [id])
+
+  @@index([movementDate])
+  @@index([itemType])
+  @@map("stock_movements")
+}
+
+enum ItemType {
+  REAGENT
+  CONSUMABLE
+}
+
+enum MovementType {
+  RECEIPT          // Receipt/Purchase
+  USAGE            // Used in analysis
+  ADJUSTMENT       // Inventory adjustment
+  EXPIRED          // Removed (expired)
+  LOST             // Lost/Broken
+}
+
+// ==========================================
+// 8. AUDIT LOG
+// ==========================================
+
+model AuditLog {
+  id              Int       @id @default(autoincrement())
+  
+  userId          Int?
+  action          String    // CREATE, UPDATE, DELETE, LOGIN, VALIDATE
+  entity          String    // Patient, Analysis, Result, etc.
+  entityId        Int?
+  
+  oldValue        Json?
+  newValue        Json?
+  
+  ipAddress       String?
+  userAgent       String?   @db.Text
+  
+  createdAt       DateTime  @default(now())
+
+  // Relations
+  user            User?     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ==========================================
+// 9. SYSTEM SETTINGS
+// ==========================================
+
+model Setting {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String   @db.Text
+  category  String   // GENERAL, LAB_INFO, QC, NOTIFICATIONS
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
+
+// Settings examples:
+// LAB_NAME, LAB_ADDRESS, LAB_PHONE, LAB_EMAIL
+// AUTO_VALIDATE_NORMAL_RESULTS
+// QC_FREQUENCY_HOURS
+// ALERT_EMAIL
+// DEFAULT_LANGUAGE

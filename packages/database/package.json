@@ -1,0 +1,21 @@
+{
+  "name": "@repo/db",
+  "version": "0.0.0",
+  "scripts": {
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "tsx seed.ts"
+  },
+  "dependencies": {
+    "@prisma/adapter-mariadb": "^7.1.0",
+    "@prisma/client": "^7.1.0",
+    "dotenv": "^16.0.3",
+    "mysql": "^2.18.1",
+    "ts-node": "^10.9.2",
+    "tsx": "^4.21.0"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
