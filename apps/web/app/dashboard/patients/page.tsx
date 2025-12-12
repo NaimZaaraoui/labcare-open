@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { AddPatientModal } from '@/components/patients/AddPatientModal';
 import { usePatients } from '@/hooks/usePatients';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 export default function PatientsPage() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -57,6 +59,8 @@ export default function PatientsPage() {
   const startIndex = (currentPage - 1) * itemsPerPage;
   const paginatedPatients = patients.slice(startIndex, startIndex + itemsPerPage);
 
+
+  const pathname = usePathname();
   return (
     <>
       <div className="space-y-6">
@@ -212,7 +216,7 @@ export default function PatientsPage() {
                           </span>
                         </td>
                         <td className="px-5 py-4">
-                          <div className="flex items-center gap-3">
+                          <Link href={`${pathname}/${patient.id}`} className="flex items-center gap-3">
                             <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-white font-semibold text-sm ${
                               patient.gender === 'MALE' ? 'bg-blue-500' : 'bg-pink-500'
                             }`}>
@@ -226,7 +230,7 @@ export default function PatientsPage() {
                                 <div className="text-xs text-gray-400">{patient.email}</div>
                               )}
                             </div>
-                          </div>
+                          </Link>
                         </td>
                         <td className="px-5 py-4 text-gray-600">
                           {patient.age ? `${patient.age}y` : '—'} •{' '}
@@ -247,9 +251,9 @@ export default function PatientsPage() {
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex items-center justify-center gap-1">
-                            <button className="p-2 hover:bg-gray-100 rounded-lg transition-colors" title="View Details">
+                            <Link href={`${pathname}/${patient.id}`} className="p-2 hover:bg-gray-100 rounded-lg transition-colors" title="View Details">
                               <Eye className="w-4 h-4 text-gray-400 hover:text-[#00B5CC]" />
-                            </button>
+                            </Link>
                             <button className="p-2 hover:bg-gray-100 rounded-lg transition-colors" title="Edit Patient">
                               <Edit className="w-4 h-4 text-gray-400 hover:text-orange-500" />
                             </button>
